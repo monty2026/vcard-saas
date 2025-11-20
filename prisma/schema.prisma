@@ -1,0 +1,249 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Onboarding data
+  businessName  String?
+  businessType  String?
+  marketingGoal String?
+  language      String    @default("ar")
+  
+  // Brand profile
+  brandLogo     String?
+  primaryColor  String?
+  secondaryColor String?
+  fontStyle     String?
+  brandTone     String?
+  targetCountries String[]
+  defaultPlatforms String[]
+
+  accounts      Account[]
+  sessions      Session[]
+  campaigns     Campaign[]
+  socialAccounts SocialAccount[]
+  mediaAssets   MediaAsset[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  goal        String
+  status      String   @default("draft") // draft, active, paused, completed
+  platforms   String[] // meta, twitter, linkedin
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ads         Ad[]
+  landingPages LandingPage[]
+  analytics   Analytics[]
+
+  @@map("campaigns")
+}
+
+model Ad {
+  id          String   @id @default(cuid())
+  campaignId  String
+  platform    String   // meta, twitter, linkedin, tiktok
+  
+  // Content
+  primaryText String?
+  headline    String?
+  description String?
+  cta         String?
+  hashtags    String[]
+  
+  // Media
+  imageUrl    String?
+  videoUrl    String?
+  mediaAssetId String?
+  
+  // Platform specific
+  aspectRatio String?  // 1:1, 4:5, 9:16, 16:9
+  tone        String?  // formal, casual, luxury, medical
+  language    String   @default("ar")
+  
+  // Publishing
+  status      String   @default("draft") // draft, scheduled, published, failed
+  scheduledAt DateTime?
+  publishedAt DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  mediaAsset  MediaAsset? @relation(fields: [mediaAssetId], references: [id])
+
+  @@map("ads")
+}
+
+model LandingPage {
+  id          String   @id @default(cuid())
+  campaignId  String
+  name        String
+  slug        String   @unique
+  
+  // Page structure (JSON)
+  sections    Json     // Array of sections with widgets
+  seoTitle    String?
+  seoDescription String?
+  
+  // Analytics
+  views       Int      @default(0)
+  conversions Int      @default(0)
+  avgSessionTime Float @default(0)
+  
+  status      String   @default("draft") // draft, published
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@map("landing_pages")
+}
+
+model MediaAsset {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String   // image, video
+  url         String
+  thumbnailUrl String?
+  
+  // Metadata
+  filename    String
+  filesize    Int
+  mimeType    String
+  width       Int?
+  height      Int?
+  aspectRatio String?
+  
+  // AI Analysis
+  aiAnalysis  Json?    // Gemini Vision analysis results
+  tags        String[]
+  
+  // Usage tracking
+  campaignsUsed String[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ads         Ad[]
+
+  @@map("media_assets")
+}
+
+model SocialAccount {
+  id          String   @id @default(cuid())
+  userId      String
+  platform    String   // meta, twitter, linkedin
+  
+  // OAuth tokens
+  accessToken String
+  refreshToken String?
+  expiresAt   DateTime?
+  
+  // Account info
+  platformUserId String
+  username    String?
+  displayName String?
+  profileImage String?
+  
+  // Permissions
+  permissions String[]
+  
+  status      String   @default("connected") // connected, disconnected, error
+  lastSyncAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform])
+  @@map("social_accounts")
+}
+
+model Analytics {
+  id          String   @id @default(cuid())
+  campaignId  String
+  date        DateTime @default(now())
+  
+  // Metrics
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  conversions Int      @default(0)
+  ctr         Float    @default(0) // Click-through rate
+  cpc         Float    @default(0) // Cost per click
+  engagement  Int      @default(0)
+  
+  // Platform breakdown
+  platform    String?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@map("analytics")
+}
